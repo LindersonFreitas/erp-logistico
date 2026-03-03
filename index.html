@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Mini WMS Pro - Expedição</title>
+<style>
+body { font-family: Arial; margin:0; background:#eef2f7; }
+header { background:#111827; color:white; padding:15px; text-align:center;}
+.container { padding:20px; }
+.card {
+    background:white;
+    padding:15px;
+    margin-bottom:15px;
+    border-radius:8px;
+    box-shadow:0 3px 8px rgba(0,0,0,0.1);
+}
+button {
+    padding:8px 12px;
+    margin-top:5px;
+    border:none;
+    border-radius:5px;
+    cursor:pointer;
+    background:#2563eb;
+    color:white;
+}
+button:hover { background:#1e40af; }
+input, select {
+    padding:5px;
+    margin:5px 0;
+}
+.status { font-weight:bold; }
+.criado { color:#6b7280;}
+.onda { color:#f59e0b;}
+.picking { color:#3b82f6;}
+.conferido { color:#8b5cf6;}
+.expedido { color:#10b981;}
+.small { font-size:13px; color:#555;}
+</style>
+</head>
+<body>
+
+<header>
+<h2>📦 Mini WMS PRO - Operação de Expedição</h2>
+</header>
+
+<div class="container">
+
+<div class="card">
+<h3>👤 Operador</h3>
+<input id="operador" placeholder="Nome do Operador">
+</div>
+
+<div class="card">
+<h3>📊 Dashboard</h3>
+<p>Pendentes: <span id="pendentes"></span></p>
+<p>Em Picking: <span id="picking"></span></p>
+<p>Expedidos: <span id="expedidos"></span></p>
+</div>
+
+<div class="card">
+<h3>📦 Estoque</h3>
+<div id="estoque"></div>
+</div>
+
+<div class="card">
+<h3>➕ Criar Pedido</h3>
+<select id="produtoSelect"></select>
+<button onclick="criarPedido()">Criar Pedido</button>
+</div>
+
+<div class="card">
+<h3>📋 Pedidos</h3>
+<div id="pedidos"></div>
+</div>
+
+<div class="card">
+<h3>📑 Histórico Movimentações</h3>
+<div id="historico" class="small"></div>
+</div>
+
+</div>
+
+<script>
+
+// PRODUTOS
+let produtos = [
+ {id:1, nome:"Notebook", disponivel:8, reservado:0},
+ {id:2, nome:"Impressora", disponivel:6, reservado:0},
+ {id:3, nome:"Headset", disponivel:12, reservado:0}
+];
+
+let pedidos = JSON.parse(localStorage.getItem("pedidosPro")) || [];
+let historico = JSON.parse(localStorage.getItem("historicoPro")) || [];
+
+function salvar(){
+ localStorage.setItem("pedidosPro", JSON.stringify(pedidos));
+ localStorage.setItem("historicoPro", JSON.stringify(historico));
+}
+
+function log(msg){
+ historico.push(new Date().toLocaleString()+" - "+msg);
+ salvar();
+ render();
+}
+
+function criarPedido(){
+ let operador = document.getElementById("operador").value;
+ if(!operador){ alert("Informe operador"); return; }
+
+ let prodId = document.getElementById("produtoSelect").value;
+ let produto = produtos.find(p=>p.id==prodId);
+
+ if(produto.disponivel <=0){
+   alert("Sem estoque disponível");
+   return;
+ }
+
+ let pedido = {
+   id: Date.now(),
+   produto: produto.nome,
+   status: "Criado",
+   operador: operador
+ };
+
+ pedidos.push(pedido);
+ log("Pedido "+pedido.id+" criado por "+operador);
+ salvar();
+ render();
+}
+
+function gerarOnda(id){
+ let pedido = pedidos.find(p=>p.id===id);
+ let produto = produtos.find(p=>p.nome===pedido.produto);
+
+ if(produto.disponivel <=0){ alert("Sem estoque"); return;}
+
+ produto.disponivel -=1;
+ produto.reservado +=1;
+ pedido.status="Onda Gerada";
+
+ log("Estoque reservado para pedido "+id);
+ salvar();
+ render();
+}
+
+function avancarPicking(id){
+ let pedido = pedidos.find(p=>p.id===id);
+ pedido.status="Em Picking";
+ log("Pedido "+id+" em picking");
+ salvar();
+ render();
+}
+
+function conferir(id){
+ let pedido = pedidos.find(p=>p.id===id);
+ let qtd = prompt("Digite quantidade coletada:");
+
+ if(qtd==1){
+   pedido.status="Conferido";
+   log("Pedido "+id+" conferido com sucesso");
+ }else{
+   alert("Divergência!");
+   log("Divergência no pedido "+id);
+ }
+ salvar();
+ render();
+}
+
+function expedir(id){
+ let pedido = pedidos.find(p=>p.id===id);
+ let produto = produtos.find(p=>p.nome===pedido.produto);
+
+ produto.reservado -=1;
+ pedido.status="Expedido";
+
+ log("Pedido "+id+" expedido");
+ salvar();
+ render();
+}
+
+function render(){
+ document.getElementById("produtoSelect").innerHTML =
+ produtos.map(p=>`<option value="${p.id}">${p.nome}</option>`).join("");
+
+ document.getElementById("estoque").innerHTML =
+ produtos.map(p=>`
+   <p>${p.nome} | Disponível: ${p.disponivel} | Reservado: ${p.reservado}</p>
+ `).join("");
+
+ document.getElementById("pedidos").innerHTML =
+ pedidos.map(p=>`
+   <div class="card">
+     <p><strong>Pedido:</strong> ${p.id}</p>
+     <p><strong>Produto:</strong> ${p.produto}</p>
+     <p class="status ${p.status.toLowerCase()}">${p.status}</p>
+
+     ${p.status==="Criado" ? `<button onclick="gerarOnda(${p.id})">Gerar Onda</button>`:""}
+     ${p.status==="Onda Gerada" ? `<button onclick="avancarPicking(${p.id})">Iniciar Picking</button>`:""}
+     ${p.status==="Em Picking" ? `<button onclick="conferir(${p.id})">Conferir</button>`:""}
+     ${p.status==="Conferido" ? `<button onclick="expedir(${p.id})">Expedir</button>`:""}
+   </div>
+ `).join("");
+
+ document.getElementById("historico").innerHTML =
+ historico.slice().reverse().join("<br>");
+
+ document.getElementById("pendentes").innerText =
+ pedidos.filter(p=>p.status!=="Expedido").length;
+
+ document.getElementById("picking").innerText =
+ pedidos.filter(p=>p.status==="Em Picking").length;
+
+ document.getElementById("expedidos").innerText =
+ pedidos.filter(p=>p.status==="Expedido").length;
+}
+
+render();
+
+</script>
+
+</body>
+</html>
